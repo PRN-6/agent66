@@ -77,6 +77,7 @@ export class CameraManager {
 
     // Mouse drag orientation in Free Look mode & 3D Perspective Orbit
     window.addEventListener('pointerdown', (e) => {
+      if (e.target !== this.domElement) return;
       if (this.mode !== CAMERA_MODES.FREELOOK && this.mode !== CAMERA_MODES.PERSPECTIVE) return;
       if (e.target.closest('.ui-container button, .ui-container input, .modal-backdrop, .modal-card, .races-modal-card, .creator-dashboard-card, .offline-welcome-card, .dialogue-card, .time-weather-popover, .tasks-modal-card')) {
         return;
@@ -127,9 +128,11 @@ export class CameraManager {
     };
     window.addEventListener('pointerup', stopDrag);
     window.addEventListener('pointercancel', stopDrag);
+    window.addEventListener('blur', stopDrag);
 
     // Mouse wheel zoom
     window.addEventListener('wheel', (e) => {
+      if (e.target !== this.domElement) return;
       // Don't zoom if cursor is inside a modal or scrollable overlay
       if (e.target.closest('.modal-content, .travel-list, .races-body, .creator-body, .citizen-roster-list, .mind-inspector-pane, .offline-welcome-card, .tasks-modal-card')) return;
 

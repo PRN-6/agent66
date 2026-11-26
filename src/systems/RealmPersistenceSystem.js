@@ -47,7 +47,7 @@ export class RealmPersistenceSystem {
    * Captures a complete snapshot of the game realm and persists to localStorage & server.
    */
   save(showToast = false) {
-    if (!this.gameApp || !this.gameApp.player) return;
+    if (this.isResetting || !this.gameApp || !this.gameApp.player) return;
 
     try {
       const player = this.gameApp.player;
@@ -81,7 +81,11 @@ export class RealmPersistenceSystem {
       this.lastSaveTime = snapshot.timestamp;
 
       // Asynchronous background sync to Vercel serverless /api/sync if online
-      this.syncToServerless(snapshot);
+      // Local storage is the durable save. The optional endpoint is a heartbeat only.
+      if (import.meta.env?.VITE_ENABLE_SYNC === 'true' && !this.syncDisabled &&
+          !this.syncPending && (!this.lastSyncTime || Date.now() - this.lastSyncTime >= 60000)) {
+        this.syncToServerless(snapshot);
+      }
 
       if (showToast && this.gameApp.combatSystem) {
         const p = player.position.clone();
@@ -97,13 +101,9 @@ export class RealmPersistenceSystem {
    * Restores full game state from localStorage or displays offline progression summary.
    */
   restore() {
-    const raw = localStorage.getItem(this.storageKey);
-    if (!raw) {
-      this.isRestored = true;
-      return false; // First time launching, use default start
-    }
-
     try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (!raw) { this.isRestored = true; return false; }
       const snapshot = JSON.parse(raw);
       if (!snapshot || !snapshot.player) {
         this.isRestored = true;
@@ -146,9 +146,11 @@ export class RealmPersistenceSystem {
       if (snapshot.camera && this.gameApp.cameraManager) {
         if (snapshot.camera.mode !== undefined) {
           this.gameApp.cameraManager.setMode(snapshot.camera.mode);
+          this.gameApp.hud.setCameraModeActive(this.gameApp.cameraManager.mode);
         }
         if (snapshot.camera.orthoSize) {
           this.gameApp.cameraManager.orthoSize = snapshot.camera.orthoSize;
+          this.gameApp.cameraManager.updateOrthoProjection();
         }
       }
 
@@ -214,6 +216,8 @@ export class RealmPersistenceSystem {
             offlineGold
           });
         }
+        // Commit the new timestamp and rewards before another refresh can claim them again.
+        this.save();
       } else {
         // Quick browser refresh (F5): show smooth continuity toast
         if (this.gameApp.combatSystem) {
@@ -249,6 +253,7 @@ export class RealmPersistenceSystem {
    */
   resetWorld() {
     if (confirm('Are you sure you want to start a New Game? This will reset your position, stats, and world progress.')) {
+      this.isResetting = true;
       localStorage.removeItem(this.storageKey);
       localStorage.removeItem('agent66_pip_task_index');
       localStorage.removeItem('agent66_pip_task_status');
@@ -265,8 +270,10 @@ export class RealmPersistenceSystem {
    */
   async syncToServerless(snapshot) {
     if (typeof window === 'undefined' || !window.fetch) return;
+    this.syncPending = true;
+    this.lastSyncTime = Date.now();
     try {
-      await fetch('/api/sync', {
+      const response = await fetch('/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -277,8 +284,11 @@ export class RealmPersistenceSystem {
           summary: `Level ${snapshot.player.level} ${snapshot.player.characterId} at (${snapshot.player.position.x.toFixed(0)}, ${snapshot.player.position.z.toFixed(0)})`
         })
       });
+      if (response.status === 404 || response.status === 405) this.syncDisabled = true;
     } catch {
       // Offline or local development; fallback silently to localStorage
+    } finally {
+      this.syncPending = false;
     }
   }
 }

@@ -62,6 +62,61 @@ export class HUD {
 
     this.initDOM();
     this.setupListeners();
+    this.simplifyLayout();
+  }
+
+  simplifyLayout() {
+    const find = selector => this.container.querySelector(selector);
+    find('.brand-title').textContent = 'Agent66';
+    const labels = {
+      btnGodRoam: 'Observe', btnCreatorMind: 'Creator [K]', btnCharacterTasks: 'Tasks [J]',
+      btnRaces: 'Races [L]', btnSound: 'Sound on', btnHelp: 'Help',
+      btnOpenWorldMap: 'Map [M]', btnAttackAction: 'Attack [F]',
+      btnTriggerDragonRaid: 'Summon dragon raid'
+    };
+    for (const [id, label] of Object.entries(labels)) {
+      const button = find(`#${id}`);
+      const text = button.querySelector('.btn-label');
+      (text || button).textContent = label;
+      button.setAttribute('aria-label', label);
+    }
+    find('#btnSound').removeAttribute('aria-label');
+    find('#btnAutoMind .btn-icon').textContent = '';
+    this.container.querySelectorAll('.btn-char').forEach((button, index) => {
+      button.querySelector('.char-name').textContent = CHARACTERS[index].name.replace(/^(Princess|King|Master) /, '');
+      button.setAttribute('aria-label', `Play as ${CHARACTERS[index].name}`);
+    });
+
+    const menu = document.createElement('details');
+    menu.className = 'tools-menu';
+    menu.innerHTML = '<summary>Menu</summary><div class="tools-menu-content"><p class="menu-heading">Realm controls</p></div>';
+    const content = menu.querySelector('.tools-menu-content');
+    for (const selector of ['#btnGodRoam', '#btnAutoMind', '#btnCharacterTasks', '#btnRaces', '#btnSound', '#btnHelp', '.camera-bar', '.roof-bar']) {
+      content.append(find(selector));
+    }
+    find('.hud-top-right').append(menu);
+    content.addEventListener('click', e => {
+      if (e.target.closest('#btnCharacterTasks, #btnRaces, #btnHelp, #btnGodRoam')) menu.open = false;
+    });
+    window.addEventListener('pointerdown', e => {
+      if (!menu.contains(e.target)) menu.open = false;
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') menu.open = false;
+    });
+    const time = find('#btnTimeWeatherDropdown');
+    time.setAttribute('role', 'button');
+    time.tabIndex = 0;
+    time.setAttribute('aria-label', 'Time and weather');
+    time.setAttribute('aria-expanded', 'false');
+    time.addEventListener('click', () => time.setAttribute('aria-expanded', String(find('#timeWeatherPopover').style.display !== 'none')));
+    time.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); time.click(); }
+    });
+    const hint = document.createElement('div');
+    hint.className = 'movement-hint';
+    hint.textContent = 'WASD move · Shift run · E interact';
+    this.container.append(hint);
   }
 
   initDOM() {
@@ -850,7 +905,7 @@ export class HUD {
     const soundBtn = this.container.querySelector('#btnSound');
     soundBtn.addEventListener('click', () => {
       const isMuted = audioSystem.toggleMute();
-      soundBtn.textContent = isMuted ? '🔇' : '🔊';
+      soundBtn.textContent = isMuted ? 'Sound off' : 'Sound on';
       soundBtn.classList.toggle('muted', isMuted);
     });
 
@@ -1192,6 +1247,26 @@ export class HUD {
   }
 
   updatePipQuestTracker(task, status, progress) {
+    this.setQuestTracker('pip', task, status, progress);
+  }
+
+  updateElvenQuestTracker(task, status, progress) {
+    this.setQuestTracker('elven', task, status, progress);
+  }
+
+  setQuestTracker(source, task, status, progress) {
+    this.questTrackers ||= {};
+    this.questTrackers[source] = { task, status, progress };
+    const entries = Object.entries(this.questTrackers);
+    const selected = entries.find(([, q]) => q.status === 'READY_TO_CLAIM') ||
+      entries.find(([, q]) => q.status === 'IN_PROGRESS');
+    if (!selected) { this.container.querySelector('#questHudCard').style.display = 'none'; return; }
+    const [owner, quest] = selected;
+    this.container.querySelector('.quest-hud-badge').textContent = owner === 'pip' ? 'Pip · Active task' : 'Lunara · Active task';
+    this[owner === 'pip' ? 'renderPipQuestTracker' : 'renderElvenQuestTracker'](quest.task, quest.status, quest.progress);
+  }
+
+  renderPipQuestTracker(task, status, progress) {
     const card = this.container.querySelector('#questHudCard');
     if (!card) return;
 
@@ -1226,7 +1301,7 @@ export class HUD {
     }
   }
 
-  updateElvenQuestTracker(task, status, progress) {
+  renderElvenQuestTracker(task, status, progress) {
     const card = this.container.querySelector('#questHudCard');
     if (!card) return;
 

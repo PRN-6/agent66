@@ -18,7 +18,7 @@ export class Player {
     this.characterId = 'hero';
 
     // Autonomous AI Mind Mode (LLM Self-Driving & Decisions - Active by Default)
-    this.isAutonomous = true;
+    this.isAutonomous = false;
     this.brain = null;
     this.autonomousDecisionTimer = 0;
     this.gameApp = null;
@@ -681,7 +681,7 @@ export class Player {
       maxHp: this.maxHp,
       currentHp: this.currentHp,
       attackPower: this.attackPower,
-      gold: this.gold || 100,
+      gold: this.gold ?? 100,
       isAutonomous: this.isAutonomous
     };
   }
@@ -691,7 +691,7 @@ export class Player {
     if (data.characterId && data.characterId !== this.characterId) {
       this.setCharacter(data.characterId);
     }
-    if (data.position && typeof data.position.x === 'number') {
+    if (data.position && ['x', 'y', 'z'].every(key => Number.isFinite(data.position[key]))) {
       this.position.set(data.position.x, data.position.y, data.position.z);
       this.group.position.copy(this.position);
     }
@@ -811,13 +811,14 @@ export class Player {
     }
 
     const isMoving = (Math.hypot(moveX, moveZ) > 0.05);
+    const hasManualInput = inputManager.moveVector.lengthSq() > 0.01 || Boolean(this.clickTarget);
     this.isMoving = isMoving;
 
     if (isMoving) {
       // In autonomous mode use controlled, natural human speeds; manual mode uses responsive player speeds
       const autoSpeed = (this.isSprinting ? 7.2 : 4.2) * (this.speedMultiplier || 1.0);
       const manualSpeed = (this.isSprinting ? this.runSpeed : this.walkSpeed) * (this.speedMultiplier || 1.0);
-      const speed = this.isAutonomous ? autoSpeed : manualSpeed;
+      const speed = this.isAutonomous && !hasManualInput ? autoSpeed : manualSpeed;
       const totalDist = speed * delta;
       // Sub-step prevents tunneling through thin walls: maximum 10cm per step!
       const maxSubStep = 0.10;

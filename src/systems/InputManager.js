@@ -50,12 +50,23 @@ export class InputManager {
 
   initKeyboard() {
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.isBlocked()) {
+        this.reset();
+        this.onDismissOverlay?.();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"]') ||
+          e.ctrlKey || e.metaKey || e.altKey || this.isBlocked()) return;
       const code = e.code;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
       this.keys[code] = true;
 
       if (code === 'ShiftLeft' || code === 'ShiftRight') {
         this.isSprinting = true;
       }
+      if (e.repeat) return;
       if (code === 'KeyE') {
         this.interactPressed = true;
       }
@@ -70,7 +81,6 @@ export class InputManager {
       }
       if (code === 'KeyK') {
         this.creatorDashboardTogglePressed = true;
-        this.skillTreeTogglePressed = true;
       }
       if (code === 'KeyJ') {
         this.tasksTogglePressed = true;
@@ -118,6 +128,32 @@ export class InputManager {
         this.isSprinting = false;
       }
     });
+    window.addEventListener('blur', () => this.reset());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.reset();
+    });
+    document.addEventListener('focusin', (e) => {
+      if (e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) this.reset();
+    });
+  }
+
+  isBlocked() {
+    return Boolean(this.inputBlocker?.());
+  }
+
+  reset() {
+    this.keys = {};
+    this.moveVector.set(0, 0);
+    this.joystickVector.set(0, 0);
+    this.joystickActive = false;
+    this.isSprinting = false;
+    this.clickTarget = null;
+    this.pointerStart = null;
+    for (const key of Object.keys(this)) {
+      if (key.endsWith('Pressed')) this[key] = false;
+    }
+    this.cameraModeSwitch = null;
+    this.spellCastSlot = -1;
   }
 
   setNpcProvider(provider) {
@@ -134,6 +170,16 @@ export class InputManager {
 
   initMouseClicks() {
     this.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && !this.isBlocked()) {
+        this.pointerStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      }
+    });
+    this.domElement.addEventListener('pointercancel', () => { this.pointerStart = null; });
+    this.domElement.addEventListener('pointerup', (e) => {
+      const start = this.pointerStart;
+      this.pointerStart = null;
+      if (!start || start.id !== e.pointerId || this.isBlocked() ||
+          Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) return;
       // If clicking on UI or modals, ignore
       if (
         e.target !== this.domElement &&
@@ -275,6 +321,10 @@ export class InputManager {
   }
 
   update() {
+    if (this.isBlocked()) {
+      this.reset();
+      return;
+    }
     // If Free Look camera flight is active, freeze player character movement so flight controls are dedicated
     if (this.isFreeLookActive) {
       this.moveVector.set(0, 0);

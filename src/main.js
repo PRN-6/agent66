@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
+import './minimal.css';
 import { CAMERA_MODES, ROOF_MODES } from './config/constants.js';
 import { getCharacterById } from './config/characters.js';
 import { Terrain } from './world/Terrain.js';
@@ -49,7 +50,8 @@ class GameApp {
     this.container.id = 'canvas-container';
     document.body.prepend(this.container);
 
-    this.clock = new THREE.Clock();
+    this.lastFrameTime = performance.now();
+    this.elapsedTime = 0;
     this.isMounted = false;
     this._lastTBColliderCount = 0;
 
@@ -455,6 +457,24 @@ class GameApp {
 
     this.hud.updateLevel(this.player.level, this.player.xp, this.player.xpToNext, this.player.gold);
     this.hud.updateAutoMindButton(this.player.isAutonomous);
+    this.inputManager.inputBlocker = () => Boolean(this.getOpenOverlay());
+    this.inputManager.onDismissOverlay = () => this.getOpenOverlay()?.close();
+  }
+
+  getOpenOverlay() {
+    const overlays = [
+      [this.creatorDashboard.container, () => this.creatorDashboard.close()],
+      [this.offlineWelcomeModal.container, () => this.offlineWelcomeModal.close()],
+      [this.routineSystem.modalBackdrop, () => this.routineSystem.closeModal()],
+      [this.dialogueBox.container, () => this.dialogueBox.close()],
+      [this.pipTaskSystem.modal, () => this.pipTaskSystem.closeModal()],
+      [this.elvenTaskSystem.modal, () => this.elvenTaskSystem.closeModal()],
+      [this.hud.getWorldMapContainer(), () => this.minimap.toggleWorldMap(false)],
+      [this.hud.container.querySelector('#helpModal'), () => { this.hud.container.querySelector('#helpModal').style.display = 'none'; }],
+      [this.hud.container.querySelector('#racesModal'), () => this.hud.toggleRacesModal(false)]
+    ];
+    const active = overlays.find(([element]) => element && element.style.display !== 'none' && element.getClientRects().length);
+    return active ? { element: active[0], close: active[1] } : null;
   }
 
   switchPlayableCharacter(charId, teleportToSpawn = false) {
@@ -822,11 +842,14 @@ class GameApp {
     }
   }
 
-  animate() {
+  animate(now = performance.now()) {
     requestAnimationFrame(this.animate);
 
-    const delta = Math.min(this.clock.getDelta(), 0.1);
-    const elapsedTime = this.clock.getElapsedTime();
+    const delta = Math.min(Math.max((now - this.lastFrameTime) / 1000, 0), 0.1);
+    this.lastFrameTime = now;
+    if (document.hidden) return;
+    this.elapsedTime += delta;
+    const elapsedTime = this.elapsedTime;
 
     // Synchronize Free Look active state with InputManager (freezes ground character walking when flying)
     this.inputManager.isFreeLookActive = (this.cameraManager.mode === CAMERA_MODES.FREELOOK);
@@ -991,7 +1014,12 @@ class GameApp {
       this.player.position.copy(this.vehicle.position);
       this.hud.setTalkPrompt(null);
     } else {
-      this.player.update(delta, this.inputManager);
+      if (!this.inputManager.isBlocked()) {
+        this.player.update(delta, this.inputManager);
+      } else {
+        this.player.clickTarget = null;
+        this.player.clickRing.material.opacity = 0;
+      }
       this.vehicle.update(delta, this.inputManager);
 
       // Check distance to steed for prompt
@@ -1000,6 +1028,7 @@ class GameApp {
         this.player.position.z - this.vehicle.position.z
       );
       this.hud.setVehiclePrompt(distToVehicle < 6.0, false);
+    }
 
       // 3. Update NPCs & Talk Prompt
       this.npcManager.update(delta, this.player.position);
@@ -1012,7 +1041,7 @@ class GameApp {
         this.yukaLocomotionEngine.update(delta);
       }
       const nearbyNPC = this.npcManager.getNearbyNPC() || this.villageSettlement.getNearbyVillager() || this.realmNPCs.getNearbyNPC();
-      this.hud.setTalkPrompt(nearbyNPC);
+      this.hud.setTalkPrompt(this.isMounted ? null : nearbyNPC);
 
       // 3.1 Update Pip & Elven Task Systems
       if (this.pipTaskSystem) {
@@ -1027,8 +1056,7 @@ class GameApp {
       }
       const nearbyQuestObj = (this.pipTaskSystem && this.pipTaskSystem.nearbyQuestObject) ||
                              (this.elvenTaskSystem && this.elvenTaskSystem.nearbyQuestObject);
-      this.hud.setQuestObjectPrompt(nearbyQuestObj);
-    }
+      this.hud.setQuestObjectPrompt(this.isMounted ? null : nearbyQuestObj);
 
     // 4. Update Traffic, Combat, Monsters & World
     this.traffic.update(delta);
@@ -1122,6 +1150,21 @@ class GameApp {
 }
 
 // Start application when DOM is ready
-window.addEventListener('DOMContentLoaded', () => {
-  new GameApp();
-});
+function startGame() {
+  // Let the loading message paint before procedural world generation begins.
+  setTimeout(() => {
+    try {
+      new GameApp();
+      document.getElementById('startup-status')?.remove();
+    } catch (error) {
+      console.error('Game initialization failed:', error);
+      const status = document.getElementById('startup-status');
+      if (status) {
+        status.textContent = `The realm could not start. ${error.message}. Reload to retry; saved progress has been kept.`;
+        status.setAttribute('role', 'alert');
+      }
+    }
+  }, 0);
+}
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', startGame, { once: true });
+else startGame();
