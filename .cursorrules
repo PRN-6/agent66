@@ -8,6 +8,7 @@ You are assisting on Agent66, a stylized low-poly medieval kingdom open world RP
 3. **6 Main Characters**: Aiden (Hero), Princess Aurelia, Malakor (Demon King), Kage (OP Side Character), King Reginald, Master Vance (Retired Hero). Maintain both playable switching and interactive NPC dialogue.
 4. **Pure ES Modules**: Maintain clean, vanilla Three.js architecture with zero unnecessary external frameworks.
 5. **Always test builds**: Run `npm run build` after changes to ensure clean builds.
+6. **GitHub Auto-Push**: After implementing and verifying any new feature (`npm run build`), stage, commit with a descriptive message, and push changes to GitHub (`git push origin main`).
 
 See `AGENTS.md` and `docs/` for complete architectural details and prioritized roadmap.
 

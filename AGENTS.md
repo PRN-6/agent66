@@ -65,6 +65,9 @@ This document is designed for AI coding agents (Antigravity, Claude Code, Cursor
    - Monsters lose aggro against targets inside sanctuaries, candidate chase and wander steps into sanctuaries are blocked by boundary ward barriers (`⛔ WARD BARRIER`), wander targets never spawn inside, and continuous depenetration immediately pushes any wild beast outside the perimeter.
    - Only the player's tamed companion (`m.isTamed`) may accompany the player into settlements.
 
+9. **Push to GitHub After Every New Feature**:
+   - After implementing and verifying any new feature (`npm run build` passes cleanly and verification checks succeed), stage, commit with a descriptive message, and push changes to GitHub (`git push origin main`).
+
 ---
 
 ## 📁 Codebase Architecture & File Map
@@ -222,3 +225,4 @@ Before concluding any task or switching branches:
 11. Verify anti-stuck navigation & camera collision: Verify characters route smoothly around obstacles via `ContinentalNavGraph` (e.g. High Valoria bypass around Lion Fountain, Crossroads bridge over Great River); verify Spring-Arm camera prevents clipping through buildings and models when following or spectating characters in God's Roam; verify 3D click-to-follow from God's View glides seamlessly to target character.
 12. Verify realm state persistence & offline progression engine: Verify page refresh (`F5`) seamlessly restores exact coordinates, active character, Level/XP, Gold, tamed pet, day/night time, and daily routine progress without resetting to initial spawn; test offline simulation modal by returning after being away to inspect simulated solar cycles and citizen deeds; verify Vercel serverless API (`/api/sync`), `vercel.json` routing, and PWA manifest.
 13. Verify God Mode & Item Spawner Sanctuary, Magic Hotbar & 3D Orbit Camera: Press `K` or click `👑 God Mode [K]` on the HUD to verify the clean God Mode Sanctuary opens with 7 dedicated tabs (God Powers, Spawn Items, Spawn Monsters, Spawn Props, Magic Spells, Citizen Minds, AI Config); verify spawning items drops rotating 3D models with beacons at player feet with proximity pickup; verify magic skills hotbar `[Q] [R] [T] [Y]` casts spells with procedural VFX and cooldown sweeps; verify 3D perspective camera supports 360° mouse drag orbit and scroll zoom with spring-arm anti-clip.
+14. Push to GitHub: After all checks and `npm run build` pass cleanly for any new feature, stage, commit, and push to `origin main`.
